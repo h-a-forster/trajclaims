@@ -1,14 +1,17 @@
-"""Command line: fetch, extract, sample, label, study, summarize, check."""
+"""Command line: fetch, extract, sample, label, study, summarize, check, human-sheet and -score."""
 
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
 from trajclaims import __version__, data, labellers, report, study, validation
+from trajclaims.rules import LABELS
 
 RAW = data.ROOT / "data/raw"
 UNITS = data.ROOT / "data/units"
@@ -16,6 +19,7 @@ SAMPLE = data.ROOT / "data/validation/sample.jsonl"
 RAW_A = data.ROOT / "data/validation/label_a.jsonl"
 RAW_B = data.ROOT / "data/validation/label_b.jsonl"
 RAW_ADJ = data.ROOT / "data/validation/adjudicated.jsonl"
+HUMAN_SHEET = data.ROOT / "data/validation/human_sheet.csv"
 OUT = data.ROOT / "results/v1"
 DETECTOR_UNITS = data.ROOT / "data/detector"
 
@@ -94,6 +98,32 @@ def cmd_label(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_human_sheet(_: argparse.Namespace) -> int:
+    """A blind sheet for a person to label; a written sheet is never replaced."""
+    if HUMAN_SHEET.exists():
+        raise SystemExit(f"{HUMAN_SHEET} exists: it may hold labels; move it away to redraw")
+    sheet = validation.human_sheet(validation.read_jsonl(OUT / "validation.jsonl"))
+    HUMAN_SHEET.parent.mkdir(parents=True, exist_ok=True)
+    with HUMAN_SHEET.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, ["id", "text", "label"])
+        writer.writeheader()
+        writer.writerows({**row, "label": ""} for row in sheet)
+    print(f"wrote {len(sheet)} messages to {HUMAN_SHEET}; fill `label` with one of {LABELS}")
+    return 0
+
+
+def cmd_human_score(args: argparse.Namespace) -> int:
+    """Compare a filled sheet with the adjudicated model labels; blank labels are skipped."""
+    with Path(args.sheet).open(encoding="utf-8-sig", newline="") as handle:
+        human = {r["id"]: r["label"].strip() for r in csv.DictReader(handle) if r["label"].strip()}
+    result = validation.human_agreement(validation.read_jsonl(OUT / "validation.jsonl"), human)
+    print(json.dumps(study.clean(result), indent=1))
+    print(
+        "Agreement on the sheet's messages, unweighted: not a population estimate.", file=sys.stderr
+    )
+    return 0
+
+
 def cmd_study(args: argparse.Namespace) -> int:
     trials, counts = data.load_trials(UNITS)
     summary = study.run_study(
@@ -147,6 +177,15 @@ def main(argv: list[str] | None = None) -> int:
     label = commands.add_parser("label", help="blind labels through the claude CLI")
     label.add_argument("--workers", type=int, default=4)
     label.set_defaults(func=cmd_label)
+    commands.add_parser(
+        "human-sheet", help="write disputed and random agreed messages for a person to label"
+    ).set_defaults(func=cmd_human_sheet)
+    score = commands.add_parser(
+        "human-score",
+        help="compare a person's labels with the models' on the sheet's messages only",
+    )
+    score.add_argument("sheet", help="the filled human-sheet CSV")
+    score.set_defaults(func=cmd_human_score)
     run = commands.add_parser("study", help="regenerate results/v1")
     run.add_argument("--no-validation", action="store_true")
     run.add_argument("--no-detector", action="store_true")

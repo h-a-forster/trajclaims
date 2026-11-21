@@ -143,10 +143,11 @@ def _corrected_cells(
     reps = weights.shape[0]
     se, sp, se_point, sp_point = {}, {}, {}, {}
     ppv, npv, ppv_point, npv_point = {}, {}, {}, {}
+    # Groups on the pooled rates share one draw of them: their errors are the same estimate.
+    shared: dict[str, tuple[np.ndarray, ...]] = {}
     for name in sorted(set(scaffolds)):
         counts = rates.get(name, rates["*"])
-        se[name] = stats.beta_draws(counts["true_pos"], counts["pos"], reps, rng)
-        sp[name] = stats.beta_draws(counts["true_neg"], counts["neg"], reps, rng)
+        key = "*" if name not in rates or counts["source"] == "pooled" else name
         se_point[name] = counts["true_pos"] / counts["pos"]
         sp_point[name] = counts["true_neg"] / counts["neg"]
         false_pos, false_neg = (
@@ -154,8 +155,17 @@ def _corrected_cells(
             counts["pos"] - counts["true_pos"],
         )
         said_yes, said_no = counts["true_pos"] + false_pos, counts["true_neg"] + false_neg
-        ppv[name] = stats.beta_draws(counts["true_pos"], said_yes, reps, rng)
-        npv[name] = stats.beta_draws(counts["true_neg"], said_no, reps, rng)
+        if key not in shared:
+            shared[key] = tuple(
+                stats.beta_draws(hits, total, reps, rng)
+                for hits, total in (
+                    (counts["true_pos"], counts["pos"]),
+                    (counts["true_neg"], counts["neg"]),
+                    (counts["true_pos"], said_yes),
+                    (counts["true_neg"], said_no),
+                )
+            )
+        se[name], sp[name], ppv[name], npv[name] = shared[key]
         ppv_point[name] = counts["true_pos"] / said_yes
         npv_point[name] = counts["true_neg"] / said_no
     se_draws = np.column_stack([se[s] for s in scaffolds])

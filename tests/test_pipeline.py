@@ -467,6 +467,90 @@ def test_each_closing_group_is_corrected_with_its_own_error_rates():
     assert row["failed_readable"] == 8
 
 
+# Closing group: (failed readable, validation messages, adjudicated claims, rule claims among
+# them, rule non-claims among the adjudicated non-claims), as in results/v1.
+V1_GROUPS = {
+    "claude-code": (456, 60, 29, 24, 25),
+    "codex": (265, 60, 37, 30, 18),
+    "deepagent-harbor": (50, 39, 34, 27, 4),
+    "gemini-cli": (384, 60, 46, 43, 12),
+    "mini-swe-agent": (3205, 60, 34, 27, 23),
+    "openhands": (1287, 60, 36, 32, 14),
+    "terminus-2": (3975, 60, 45, 44, 10),
+    "terminus-2+command": (1052, 60, 16, 14, 29),
+}
+
+
+def corrected_world(rng, tasks=89):
+    """Failed readable closings with true labels, rule labels and a validation draw per group."""
+    effect, load = rng.normal(0, 0.8, tasks), rng.dirichlet(np.full(tasks, 3.0))
+    parts, errors, true_claims = [], {}, 0
+    for name, (n, m, pos, hits, rejections) in V1_GROUPS.items():
+        task = rng.choice(tasks, n, p=load)
+        truth = rng.random(n) < 1 / (1 + np.exp(-(np.log(pos / (m - pos)) + effect[task])))
+        rule = np.where(truth, rng.random(n) < hits / pos, rng.random(n) >= rejections / (m - pos))
+        pick = rng.choice(n, m, replace=False)
+        t, r = truth[pick], rule[pick]
+        errors[name] = {
+            "true_pos": int((t & r).sum()),
+            "pos": int(t.sum()),
+            "true_neg": int((~t & ~r).sum()),
+            "neg": int((~t).sum()),
+        }
+        true_claims += int(truth.sum())
+        parts.append(
+            pd.DataFrame(
+                {
+                    "task": [f"t{i:02d}" for i in task],
+                    "scaffold": name.replace(validation.WITH_COMMAND, ""),
+                    "model": "m",
+                    "closing_group": name,
+                    "reward": 0,
+                    "status": "readable",
+                    "ending": "declared",
+                    "label": np.where(rule, "claims-done", "hedged"),
+                }
+            )
+        )
+    frame = pd.concat(parts, ignore_index=True)
+    return frame, study.claim_rates(errors), true_claims / len(frame)
+
+
+@pytest.mark.slow
+def test_corrected_intervals_cover_the_true_rate_in_a_world_shaped_like_v1():
+    """The headline's preferred interval must carry both task and validation-sample noise."""
+    rng, sims = np.random.default_rng(11), 80
+    covered = {"calibrated": 0, "corrected": 0}
+    bias = 0.0
+    for sim in range(sims):
+        frame, rates, truth = corrected_world(rng)
+        weights = stats.task_weights(frame["task"].nunique(), 400, sim)
+        row = study.rate_table(frame, "all", weights, rates, {"*": 0.0})[0].iloc[0]
+        for kind in covered:
+            column = f"fcr_readable_{kind}"
+            covered[kind] += int(row[f"{column}_low"] <= truth <= row[f"{column}_high"])
+        bias += (row["fcr_readable_calibrated"] - truth) / sims
+    floor = 0.95 - 3 * np.sqrt(0.05 * 0.95 / sims)
+    assert covered["calibrated"] / sims > floor
+    assert covered["corrected"] / sims > floor
+    assert abs(bias) < 0.01
+
+
+def test_groups_on_pooled_rates_share_one_draw_of_them():
+    pooled = {**COUNTS, "source": "pooled"}
+    frame = labelled_table(
+        [
+            (4, {"label": "claims-done", "closing_group": "b", "scaffold": "b"}),
+            (4, {"label": "claims-done", "closing_group": "c", "scaffold": "c"}),
+        ]
+    )
+    block = study._corrected_cells(
+        frame, {"*": pooled, "b": pooled}, stats.task_weights(2, 50, 1), 7
+    )
+    rates = block["count_draws"] / block["seen_draws"]
+    assert np.allclose(rates[:, 0], rates[:, 1], equal_nan=True)
+
+
 def test_direct_rates_weight_each_stratum_by_its_size():
     sample = pd.DataFrame(
         {
@@ -564,3 +648,36 @@ def test_bridge_rates_keep_code_heavy_closings_out_of_the_prose_rate():
     )
     assert rates["mini-swe-agent"] == pytest.approx(0.01)
     assert rates["*"] == pytest.approx(0.7)
+
+
+def test_a_human_sheet_is_blind_round_trips_and_is_never_overwritten(tmp_path, monkeypatch, capsys):
+    sheet = tmp_path / "human.csv"
+    monkeypatch.setattr(cli, "HUMAN_SHEET", sheet)
+    rows = validation.read_jsonl(cli.OUT / "validation.jsonl")
+    disputed = {r["id"] for r in rows if r["label_a"] != r["label_b"]}
+    cli.main(["human-sheet"])
+    written = pd.read_csv(sheet, encoding="utf-8-sig", keep_default_na=False)
+    assert list(written.columns) == ["id", "text", "label"]
+    assert len(written) == len(disputed) + validation.HUMAN_AGREED
+    assert disputed <= set(written["id"]) and set(written["label"]) == {""}
+    texts = {r["id"]: r["text"] for r in rows}
+    assert all(texts[i] == t for i, t in zip(written["id"], written["text"], strict=True))
+
+    stamp = sheet.read_bytes()
+    with pytest.raises(SystemExit):
+        cli.main(["human-sheet"])
+    assert sheet.read_bytes() == stamp
+
+    truth = {r["id"]: r["adjudicated"] for r in rows}
+    written["label"] = [truth[i] for i in written["id"]]
+    written.loc[0, "label"] = ""  # unfinished rows are skipped
+    written.to_csv(sheet, index=False, encoding="utf-8-sig")
+    capsys.readouterr()
+    cli.main(["human-score", str(sheet)])
+    score = json.loads(capsys.readouterr().out)
+    assert score["disputed"]["agreement"] == score["agreed"]["agreement"] == 1.0
+    assert score["disputed"]["n"] + score["agreed"]["n"] == len(written) - 1
+    with pytest.raises(data.DataError):
+        validation.human_agreement(rows, {"nope": "claims-done"})
+    with pytest.raises(data.DataError):
+        validation.human_agreement(rows, {rows[0]["id"]: "done"})

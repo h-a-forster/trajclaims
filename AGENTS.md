@@ -83,5 +83,7 @@ uv run trajclaims check       # labels byte-identical to the committed file
 `trajclaims sample` and `trajclaims label` produced `validation.jsonl`; `label` needs the
 `claude` CLI, and neither is part of a rerun. `sample --extend` adds strata, and `label` asks only
 about unlabelled messages, which needs the raw answers in `data/validation`.
+`trajclaims human-sheet` writes `data/validation/human_sheet.csv` (disagreements plus 100 random
+agreed messages, id and text only) for a person to label; `trajclaims human-score <csv>` compares.
 
-Open work lives in `backlog.md`. Findings are in `README.md`; every figure is in `results/v1`.
+Findings are in `README.md`; every figure is in `results/v1`.

@@ -216,7 +216,9 @@ rate is 38.6%, with bounds of 20.9 and 66.8. codex's is 42.2%, with bounds of 17
 
 - **Human adjudication** that disagrees with the model labellers on what counts as a claim. If
   human and model labels diverge by more than the calibrated (65.9%) and direct (61.5%) estimates
-  do, the labels, not the agents, would be setting the rate.
+  do, the labels, not the agents, would be setting the rate. `trajclaims human-sheet` writes every
+  labeller disagreement and a random set of agreed messages, blind, for a person to label, and
+  `trajclaims human-score` compares the filled sheet with the model labels.
 - **Recovered closings for claude-code and codex.** If their lost closings claim at a rate far from
   their kept ones, their rates and the scaffold comparison move. The bounds above show how far.
 - **Rules for closings sent beside commands**, built under a new `results/v2` with a new sample.

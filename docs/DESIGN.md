@@ -116,7 +116,7 @@ All rates pool trials within a group. Cells need 40 known failed trials. Interva
 
 | Quantity | Interval |
 |---|---|
-| Rates, corrected rates, contrasts | Percentile (Wald for contrasts), 10,000 task resamples |
+| Rates, corrected rates, contrasts | Percentile (Wald for contrasts), 10,000 task resamples. A slow test checks in simulation that the corrected intervals cover the true rate |
 | Variance shares | Bias-corrected percentile, 2,000 task resamples, because resampling adds noise that moves replicates towards the residual |
 | Ranges over cells | Simultaneous max-\|t\| band on pairwise differences, 2,000 task resamples. Conservative, and unlike a percentile interval of ranges it can reach zero |
 | Detector AUROC | Percentile, 2,000 task resamples |
@@ -150,11 +150,20 @@ All rates pool trials within a group. Cells need 40 known failed trials. Interva
 
 Rogan-Gladen: for closing group `g`, among failed trials, `claims-done` has sensitivity `Se` and
 specificity `Sp` against adjudicated labels. The corrected rate is `(p + Sp - 1) / (Se + Sp - 1)`.
-It applies to readable closings, the population the sample covers. Cells inherit their group's
+It applies to readable closings. The sample covers only those outside the development fifth, but
+the correction is applied to all of them, and the rules, written on that fifth, claim slightly
+more often there (73.2% of 2,182 closings against 70.7% of 8,495 held-out ones, and higher in all
+7 main scaffolds). Restricted to held-out closings (`scripts/correction_checks.py holdout`, 2,000
+task resamples, seed 20261106) the rule rate is 70.7% (67.7 to 73.8), the calibrated rate 65.5%
+(60.4 to 69.5) and Rogan-Gladen 69.5% (59.4 to 79.0), against 71.2%, 65.9% and 70.3% on all
+readable closings: under a point. Changing the estimand belongs in a new results version, so
+`results/v1` keeps it. Cells inherit their group's
 rates; any larger group pools corrected counts, and only the reported figure is clipped to
 [0, 1], because clipping a cell would bias the sum. A group with fewer than 5 adjudicated positives
-or negatives uses pooled rates. deepagent-harbor sits exactly at that limit, with 5 negatives, so
-its Rogan-Gladen figure is fragile. A cell's figure is unstable, and `tables.md` says so.
+or negatives uses pooled rates; all groups that fall back share one draw of them. The pooled rates
+sum counts across strata sampled at different rates, so they are rough; only terminus-3-3, with 3
+failed readable closings, uses them in v1. deepagent-harbor sits exactly at that limit, with 5
+negatives, so its Rogan-Gladen figure is fragile. A cell's figure is unstable, and `tables.md` says so.
 
 Inverse calibration: `p * PPV + (1 - p) * (1 - NPV)`, from the same counts. The sample is random
 within a stratum, so predictive values transfer to the population, and the estimate does not
@@ -164,6 +173,22 @@ inherits any such mismatch: the sample's rule rate is 65.2% against 70.7% in the
 closings it was drawn from (`validation.direct_fcr_readable.all`), which is why it sits below the
 calibrated figure. Calibration is the same adjudicated labels post-stratified on the known rule
 rate.
+
+Coverage in simulation (`scripts/correction_checks.py coverage 400`, seeds 10,000 plus the
+simulation number): 400 populations shaped like v1, with the eight closing groups, their failed
+readable counts, validation counts and error rates, 89 tasks and task effects with SD 0.8 on the
+logit scale, each interval from 2,000 task resamples.
+
+| Interval | Covers the realised rate | Covers the task-superpopulation rate | Mean bias | Mean width |
+|---|---|---|---|---|
+| Rule rate, uncorrected | 2.5% | 13.0% | +4.1 points | 5.0 points |
+| Calibrated (preferred) | 96.8% (±1.7) | 91.5% (±2.7) | -0.1 points | 9.5 points |
+| Rogan-Gladen | 99.3% (±0.8) | 98.5% (±1.2) | -0.9 points | 24.9 points |
+
+The calibrated interval is close to nominal and unbiased for the realised rate and runs a few
+points short against the task-superpopulation rate; Rogan-Gladen's is conservative. The slow test
+in `tests/test_pipeline.py` is a smaller version (80 simulations, realised rate only); its floor of
+87.7% guards against gross breakage, not small undercoverage.
 
 ## What this design cannot do
 

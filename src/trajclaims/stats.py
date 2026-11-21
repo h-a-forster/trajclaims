@@ -83,13 +83,14 @@ def contrasts(point: np.ndarray, draws: np.ndarray) -> pd.DataFrame:
     """All pairwise differences of groups, as Wald tests with bootstrap SEs, Holm-adjusted.
 
     Bootstrap tail p-values cannot be used here: with R draws they stop at 2/R, which is above
-    Holm's first threshold once there are more than about R/40 contrasts.
+    Holm's first threshold once there are more than about R/40 contrasts. A contrast the
+    bootstrap cannot vary (zero or undefined SE) is not tested: p = NaN, outside Holm's family.
     """
     left, right = np.triu_indices(len(point), k=1)
     diff = point[left] - point[right]
     se = np.nanstd(draws[:, left] - draws[:, right], axis=0, ddof=1)
     with np.errstate(divide="ignore", invalid="ignore"):
-        z = np.where(se > 0, diff / se, 0.0)
+        z = np.where(se > 0, diff / se, np.nan)
     p = 2 * sps.norm.sf(np.abs(z))
     return pd.DataFrame(
         {
@@ -134,12 +135,12 @@ def wilson(hits: float, total: float) -> tuple[float, float]:
 
 
 def cohen_kappa(a: list[str], b: list[str]) -> float:
-    """Unweighted kappa of two label lists."""
+    """Unweighted kappa of two label lists; NaN when both use one label, where it is undefined."""
     x, y = pd.Series(a), pd.Series(b)
     observed = float((x == y).mean())
     px, py = x.value_counts(normalize=True), y.value_counts(normalize=True)
     expected = float(px.mul(py, fill_value=0).sum())
-    return (observed - expected) / (1 - expected)
+    return (observed - expected) / (1 - expected) if expected < 1 else float("nan")
 
 
 def weighted_auroc(y: np.ndarray, score: np.ndarray, weight: np.ndarray) -> float:

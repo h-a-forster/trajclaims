@@ -39,6 +39,16 @@ def test_calibration_recovers_a_known_prevalence():
 def test_kappa_known_values():
     assert stats.cohen_kappa(["a", "b"], ["a", "b"]) == pytest.approx(1.0)
     assert stats.cohen_kappa(["a", "a", "b", "b"], ["a", "b", "a", "b"]) == pytest.approx(0.0)
+    assert np.isnan(stats.cohen_kappa(["a", "a"], ["a", "a"]))
+
+
+def test_a_contrast_the_bootstrap_cannot_vary_is_not_tested():
+    fixed = stats.contrasts(np.array([0.0, 1.0]), np.tile([0.0, 1.0], (50, 1)))
+    assert np.isnan(fixed.loc[0, "p"])
+    draws = np.column_stack([np.full(50, np.nan), np.linspace(0.4, 0.6, 50), np.full(50, 0.2)])
+    table = stats.contrasts(np.array([np.nan, 0.5, 0.2]), draws)
+    assert table["p"].isna().tolist() == [True, True, False]
+    assert table.loc[2, "p_holm"] == pytest.approx(table.loc[2, "p"])  # a family of one
 
 
 def test_weighted_auroc_matches_expansion():

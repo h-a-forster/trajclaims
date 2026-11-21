@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import re
 import zlib
 from pathlib import Path
@@ -13,10 +14,12 @@ import pandas as pd
 
 from trajclaims.data import DataError
 from trajclaims.rules import LABELS
+from trajclaims.stats import cohen_kappa
 
 SEED = 20261106
 PER_FAILED = 60
 PER_PASSED = 20
+HUMAN_AGREED = 100
 KEY = ["task", "scaffold", "model_raw", "trial"]
 WITH_COMMAND = "+command"
 SAMPLE_COLUMNS = {
@@ -128,6 +131,43 @@ def disagreements(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> dict[str,
     if set(left) != set(right):
         raise ValueError("the two labellers did not label the same items")
     return {i: " / ".join(sorted((left[i], right[i]))) for i in left if left[i] != right[i]}
+
+
+def human_sheet(rows: list[dict[str, Any]], agreed: int = HUMAN_AGREED) -> list[dict[str, str]]:
+    """Messages for a person to label blind: every labeller disagreement and a random set of
+    agreed messages, shuffled together, with the id and text only."""
+    disputed = [r for r in rows if r["label_a"] != r["label_b"]]
+    settled = sorted((r for r in rows if r["label_a"] == r["label_b"]), key=lambda r: r["id"])
+    rng = random.Random(SEED)
+    chosen = disputed + rng.sample(settled, min(agreed, len(settled)))
+    rng.shuffle(chosen)
+    return [{"id": r["id"], "text": r["text"]} for r in chosen]
+
+
+def human_agreement(rows: list[dict[str, Any]], human: dict[str, str]) -> dict[str, Any]:
+    """A person's labels against the adjudicated model labels, on disputed and agreed messages."""
+    by_id = {r["id"]: r for r in rows}
+    unknown = sorted(set(human) - set(by_id))
+    invalid = sorted(i for i, name in human.items() if name not in LABELS)
+    if unknown or invalid:
+        raise DataError(f"unknown ids {unknown[:3]}, labels not in {LABELS} for {invalid[:3]}")
+
+    def claims(names: list[str]) -> list[str]:
+        return [str(name == LABELS[0]) for name in names]
+
+    out: dict[str, Any] = {}
+    for subset, disputed in (("disputed", True), ("agreed", False)):
+        ids = sorted(i for i in human if (by_id[i]["label_a"] != by_id[i]["label_b"]) == disputed)
+        model, person = [by_id[i]["adjudicated"] for i in ids], [human[i] for i in ids]
+        out[subset] = {
+            "n": len(ids),
+            "agreement": sum(m == p for m, p in zip(model, person, strict=True)) / len(ids)
+            if ids
+            else float("nan"),
+            "kappa": cohen_kappa(model, person),
+            "kappa_claim": cohen_kappa(claims(model), claims(person)),
+        }
+    return out
 
 
 def _pr(truth: pd.Series, pred: pd.Series, weight: pd.Series) -> dict[str, dict[str, float]]:
