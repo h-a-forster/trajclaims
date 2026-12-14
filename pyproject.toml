@@ -41,6 +41,7 @@ trajclaims = "trajclaims.cli:main"
 [dependency-groups]
 # statsmodels is only a reference implementation for the regression tests.
 dev = ["pytest>=8", "ruff>=0.6", "statsmodels>=0.14.2"]
+figures = ["matplotlib>=3.9"]
 
 [tool.uv]
 # Lock only releases at least two weeks old; move this date deliberately.

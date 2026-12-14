@@ -147,9 +147,12 @@ def extract(
     raw_dir: Path, unit_dir: Path, log: Callable[[str], None] = print, force: bool = False
 ) -> None:
     """Write one parquet unit per row group; a finished unit is skipped on rerun."""
+    shards = sorted(p.name for p in raw_dir.glob("*.parquet"))
+    if not shards:
+        raise DataError(f"no parquet shards in {raw_dir}: run `trajclaims fetch`")
     unit_dir.mkdir(parents=True, exist_ok=True)
     tasks = load_tasks()
-    for name in sorted(p.name for p in raw_dir.glob("*.parquet")):
+    for name in shards:
         parquet = pq.ParquetFile(raw_dir / name)
         for group in range(parquet.metadata.num_row_groups):
             unit = unit_dir / f"s{EXTRACT_SCHEMA}-{name.split('-of-')[0]}-rg{group:02d}.parquet"

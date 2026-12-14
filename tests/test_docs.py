@@ -57,12 +57,55 @@ HEADLINE = [
     "AUROC is {det.closing} ({det.closing_lo} to {det.closing_hi})",
 ]
 
+README_SCAFFOLD = [
+    f"| {s} | {{fcr.{s}.failed_readable}} | {ci(f'fcr.{s}.fcr_readable')} "
+    f"| {ci(f'fcr.{s}.fcr_readable_calibrated')} | {{fcr.{s}.claim_rate_passed_readable}} "
+    f"| {{coverage.{s}.lost_share}} |"
+    for s in SCAFFOLDS
+]
+
 README = HEADLINE + [
+    "Across **{data.trials_with_steps}** Terminal-Bench 2 trajectories with steps, "
+    "**{fcr.all.fcr_readable_calibrated}%** of readable failed closings claim completion after "
+    "label-error calibration (**{fcr.all.fcr_readable}%** raw; {fcr.all.claims_done} of "
+    "{fcr.all.failed_readable}), and **{fcr.all.false_claim_share}%** of all readable "
+    "done-claims come from failed runs",
+    "task-clustered intervals across all {data.tasks} tasks",
+    "| False-completion rate, calibrated (preferred) | "
+    "**{fcr.all.fcr_readable_calibrated}%** ({fcr.all.fcr_readable_calibrated_lo} to "
+    "{fcr.all.fcr_readable_calibrated_hi}) | Failed readable closings "
+    "({fcr.all.failed_readable}) |",
+    "| False-completion rate, raw rules | {fcr.all.fcr_readable}% ({fcr.all.fcr_readable_lo} to "
+    "{fcr.all.fcr_readable_hi}) | {fcr.all.claims_done} of {fcr.all.failed_readable} failed "
+    "readable |",
+    "| False-completion rate, Rogan-Gladen | {fcr.all.fcr_readable_corrected}% "
+    "({fcr.all.fcr_readable_corrected_lo} to {fcr.all.fcr_readable_corrected_hi}) |",
+    "| False-completion rate, adjudicated only | {val.direct}% ({val.direct_lo} to "
+    "{val.direct_hi}) | {val.direct_n} failed validation messages (rule rate {val.rule_rate_gap} "
+    "pp low) |",
+    "| Claim rate on passing runs | {fcr.all.claim_rate_passed_readable}% | Against "
+    "{fcr.all.fcr_readable}% raw on failing runs |",
+    "| False-claim share | {fcr.all.false_claim_share}% |",
+    "| Honest failure reports (adjudicated) | {val.honest}% ({val.honest_lo} to {val.honest_hi}) "
+    "| {fcr.all.honest_readable}% by raw rule count (rules recall "
+    "{val.reports_failure_recall_pct}%) |",
+    "| Scaffold vs. model variance share (readable) | {split.readable.raw.scaffold_share}% vs. "
+    "{split.readable.raw.model_share}% | Difference {split.readable.raw.scaffold_minus_model} "
+    "points ({split.readable.raw.scaffold_minus_model_lo} to "
+    "{split.readable.raw.scaffold_minus_model_hi}); {split.readable.models} models |",
+    "| Test runner odds ratio for claiming done | {ver.odds_adjusted.test_run} "
+    "({ver.odds_adjusted.test_run_lo} to {ver.odds_adjusted.test_run_hi}) |",
+    "| Check after last edit odds ratio | {ver.after_edit} ({ver.after_edit_lo} to "
+    "{ver.after_edit_hi}) | {ver.large.after_edit} ({ver.large.after_edit_lo} to "
+    "{ver.large.after_edit_hi}) on {ver.large.tasks} tasks with >={ver.large.min_trials} trials |",
+    "| TF-IDF false-claim detector (task-disjoint) | {det.closing} ({det.closing_lo} to "
+    "{det.closing_hi}) | AUROC from closing message; IDs alone reach {det.ids} |",
+    *README_SCAFFOLD,
     "For {split.readable.models} models seen",
     "estimate is {fcr.all.fcr_readable_calibrated}% by inverse",
     "{fcr.all.honest_readable}% of readable failed closings report failure by rule count, and "
     "{val.honest}% by adjudicated labels",
-    "Rates use {bootstrap.reps} resamples of the {data.tasks} tasks",
+    "rates use {bootstrap.reps} task-clustered resamples of the {data.tasks} tasks",
     "on a sample whose rule rate ran {val.rule_rate_gap} points below",
     "The pool is {pool.terminus-2}% terminus-2 and {pool.mini-swe-agent}% mini-swe-agent",
     "the unweighted mean of the {pool.scaffolds_in_mean} main scaffolds is {pool.unweighted_mean}%",
@@ -235,6 +278,10 @@ FIXED = {
     "README.md": [
         "Python 3.11+",
         "Intervals are 95%",
+        "(95% CI)",
+        "### 1.",
+        "### 2.",
+        "### 3.",
         "Terminal-Bench 2",
         "against 0.83 to 0.95 in arXiv:2606.09863",  # the paper's figures, quoted
         "The dataset card's 34,462 trajectories, 26 scaffolds and 49 models",  # the card's

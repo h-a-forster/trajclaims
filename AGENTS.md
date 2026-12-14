@@ -57,6 +57,7 @@ and task-clustered intervals.
 | `src/trajclaims/detector.py` | TF-IDF detector |
 | `src/trajclaims/report.py` | generated `results/v1/tables.md` and `numbers.json` |
 | `scripts/fetch_tasks.py` | rebuild `configs/tasks.json` at a pinned commit |
+| `scripts/make_figures.py` | regenerate 300 DPI PNGs under `results/v1/figures/` offline |
 | `results/v1/` | committed outputs |
 
 ## How to test

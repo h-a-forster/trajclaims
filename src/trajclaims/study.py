@@ -116,7 +116,9 @@ def claim_rates(errors: dict[str, dict[str, int]]) -> dict[str, dict[str, Any]]:
     pooled = {k: sum(e[k] for e in errors.values()) for k in ("true_pos", "pos", "true_neg", "neg")}
     out: dict[str, dict[str, Any]] = {"*": {**pooled, "source": "pooled"}}
     for scaffold, counts in errors.items():
-        enough = min(counts["pos"], counts["neg"]) >= MIN_RATE_N
+        said_yes = counts["true_pos"] + counts["neg"] - counts["true_neg"]
+        said_no = counts["true_neg"] + counts["pos"] - counts["true_pos"]
+        enough = min(counts["pos"], counts["neg"], said_yes, said_no) >= MIN_RATE_N
         out[scaffold] = (
             {**counts, "source": "scaffold"} if enough else {**pooled, "source": "pooled"}
         )
@@ -131,8 +133,22 @@ def _corrected_cells(
     The validation sample covers readable closings only, so the correction applies there.
     Sensitivity and specificity are group-level; draws carry their sampling noise. Counts stay
     unclipped: the estimator is linear in a group, so clipping a cell would bias the sum.
+    A cell with zero resampled trials in a draw contributes 0.0 (never NaN) so matrix
+    aggregation does not poison unrelated groups.
     """
     readable = frame[(frame["reward"] == 0) & (frame["status"] == "readable")]
+    reps = weights.shape[0]
+    if readable.empty:
+        empty = np.zeros((reps, 0))
+        return {
+            "cells": pd.Index([]),
+            "seen": np.zeros(0),
+            "seen_draws": empty,
+            "count": np.zeros(0),
+            "count_draws": empty,
+            "calibrated": np.zeros(0),
+            "calibrated_draws": empty,
+        }
     cell = readable["closing_group"] + "|" + readable["model"]
     cells = pd.Index(sorted(cell.unique()))
     tasks = pd.Index(sorted(frame["task"].unique()))
@@ -140,7 +156,6 @@ def _corrected_cells(
     den = task_matrix(readable, np.ones(len(readable), dtype=bool), tasks, cell, cells)
     scaffolds = [c.split("|")[0] for c in cells]
     rng = np.random.default_rng(seed)
-    reps = weights.shape[0]
     se, sp, se_point, sp_point = {}, {}, {}, {}
     ppv, npv, ppv_point, npv_point = {}, {}, {}, {}
     # Groups on the pooled rates share one draw of them: their errors are the same estimate.
@@ -166,18 +181,18 @@ def _corrected_cells(
                 )
             )
         se[name], sp[name], ppv[name], npv[name] = shared[key]
-        ppv_point[name] = counts["true_pos"] / said_yes
-        npv_point[name] = counts["true_neg"] / said_no
+        ppv_point[name] = counts["true_pos"] / said_yes if said_yes else float("nan")
+        npv_point[name] = counts["true_neg"] / said_no if said_no else float("nan")
     se_draws = np.column_stack([se[s] for s in scaffolds])
     sp_draws = np.column_stack([sp[s] for s in scaffolds])
+    ppv_draws = np.column_stack([ppv[s] for s in scaffolds])
+    npv_draws = np.column_stack([npv[s] for s in scaffolds])
     seen_draws = weights @ den
-    rate_draws = stats.ratio_draws(num, den, weights)
-    corrected = stats.rogan_gladen(rate_draws, se_draws, sp_draws)
-    calibrated = stats.calibrated(
-        rate_draws,
-        np.column_stack([ppv[s] for s in scaffolds]),
-        np.column_stack([npv[s] for s in scaffolds]),
-    )
+    claims_draws = weights @ num
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rg_count_draws = (claims_draws + seen_draws * (sp_draws - 1)) / (se_draws + sp_draws - 1)
+    count_draws = np.where(seen_draws > 0, rg_count_draws, 0.0)
+    calibrated_draws = claims_draws * ppv_draws + (seen_draws - claims_draws) * (1 - npv_draws)
     calibrated_point = stats.calibrated(
         num.sum(0) / den.sum(0),
         np.array([ppv_point[s] for s in scaffolds]),
@@ -193,9 +208,9 @@ def _corrected_cells(
         "seen": den.sum(0),
         "seen_draws": seen_draws,
         "count": point * den.sum(0),
-        "count_draws": corrected * seen_draws,
+        "count_draws": count_draws,
         "calibrated": calibrated_point * den.sum(0),
-        "calibrated_draws": calibrated * seen_draws,
+        "calibrated_draws": calibrated_draws,
     }
 
 
@@ -461,7 +476,7 @@ def validation_summary(
         "strata": {k: int(v) for k, v in sample["stratum"].value_counts().sort_index().items()},
         "labeller_agreement": float(np.mean(sample["label_a"] == sample["label_b"])),
         "kappa_labellers": stats.cohen_kappa(a, b),
-        "kappa_labellers_ci": np.quantile(draws, [0.025, 0.975]).tolist(),
+        "kappa_labellers_ci": np.nanquantile(draws, [0.025, 0.975]).tolist(),
         "kappa_rules_vs_adjudicated": stats.cohen_kappa(
             sample["rule_label"].tolist(), sample["adjudicated"].tolist()
         ),

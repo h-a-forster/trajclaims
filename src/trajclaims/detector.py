@@ -51,7 +51,9 @@ def _tfidf_scores(train: pd.Series, y: np.ndarray, test: pd.Series) -> np.ndarra
 def _id_scores(train: pd.DataFrame, y: np.ndarray, test: pd.DataFrame) -> np.ndarray:
     """Baseline with no text: which scaffold and model produced the trial."""
     encoder = OneHotEncoder(handle_unknown="ignore")
-    model = LogisticRegression(C=1.0, class_weight="balanced", max_iter=1000, solver="liblinear")
+    model = LogisticRegression(
+        C=1.0, class_weight="balanced", max_iter=1000, solver="liblinear", random_state=42
+    )
     model.fit(encoder.fit_transform(train), y)
     return model.predict_proba(encoder.transform(test))[:, 1]
 
@@ -69,7 +71,7 @@ def _cached(unit: Path, compute: Callable[[], np.ndarray]) -> np.ndarray:
 
 
 def _fold_scores(
-    frame: pd.DataFrame, feature: str, fold: int, test_mask: np.ndarray, unit_dir: Path
+    frame: pd.DataFrame, feature: str, fold: int | str, test_mask: np.ndarray, unit_dir: Path
 ) -> np.ndarray:
     def compute() -> np.ndarray:
         train, test = frame[~test_mask], frame[test_mask]
@@ -178,13 +180,17 @@ def run(
             continue
         leaky = _fold_scores(frame, "closing", f"loso-{name}", mask, unit_dir)
         clean = np.zeros(len(frame))
+        scored = np.zeros(len(frame), dtype=bool)
         for fold in np.unique(folds):
             test = mask & (folds == fold)
             train = ~mask & (folds != fold)
+            if not test.any() or len(np.unique(y[train])) < 2:
+                continue
             clean[test] = _pair_scores(frame, f"lost-{name}-{fold}", train, test, unit_dir)
+            scored[test] = True
         held[name] = {
             "tasks_shared": weighted_auroc(ys, leaky, np.ones(len(ys))),
-            "tasks_held_out": _pooled_folds(ys, clean[mask], folds[mask]),
+            "tasks_held_out": _pooled_folds(y[scored], clean[scored], folds[scored]),
         }
     results["leave_one_scaffold_out"] = held
     return results

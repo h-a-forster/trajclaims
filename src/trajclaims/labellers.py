@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 import shutil
 import subprocess
 import tempfile
@@ -172,9 +173,10 @@ def _parse(stdout: str, ids: list[str]) -> tuple[dict[str, str], list[str]]:
         raise LabellerError(f"claude reported an error: {str(envelope.get('result'))[:300]}")
     text = envelope["result"]
     # The last object is the answer: a model that miscopies an id corrects itself after it.
-    start = text.rfind('{"labels"')
-    if start < 0:
+    matches = list(re.finditer(r'\{\s*"labels"\s*:', text))
+    if not matches:
         raise LabellerError(f"no JSON in answer: {text[:200]!r}")
+    start = matches[-1].start()
     labels = json.JSONDecoder().raw_decode(text, start)[0]["labels"]
     bad = [i for i in ids if labels.get(i) not in LABELS]
     if bad:

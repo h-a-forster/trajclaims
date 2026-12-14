@@ -143,3 +143,33 @@ def test_a_range_interval_reaches_zero_for_equal_groups_and_not_for_separated_on
     apart = np.array([0.2, 0.5, 0.8])
     low, high = stats.range_interval(apart, rng.normal(apart, 0.02, (5000, 3)))
     assert 0.5 < low < 0.6 < high < 0.7
+
+
+def test_weighted_auroc_empty_returns_nan():
+    assert np.isnan(stats.weighted_auroc(np.array([]), np.array([]), np.array([])))
+
+
+def test_contrasts_with_too_few_finite_draws_emits_no_warning(recwarn):
+    draws = np.column_stack([np.full(20, np.nan), np.linspace(0.4, 0.6, 20), np.full(20, 0.2)])
+    draws[0, 0] = 0.5  # only 1 finite draw: ddof=1 SE is undefined
+    table = stats.contrasts(np.array([0.5, 0.5, 0.2]), draws)
+    assert table["p"].isna().tolist() == [True, True, False]
+    assert not [w for w in recwarn if issubclass(w.category, RuntimeWarning)]
+
+
+def test_crv1_rejects_single_cluster_and_saturated_design():
+    x = pd.DataFrame({"const": [1.0, 1.0, 1.0], "a": [0.0, 1.0, 2.0]})
+    y = np.array([0.0, 1.0, 0.0])
+    with pytest.raises(ValueError, match="at least 2 groups"):
+        stats.ols_cluster(x, y, np.array(["t0", "t0", "t0"]))
+    with pytest.raises(ValueError, match="n > k"):
+        stats.ols_cluster(x.iloc[:2], y[:2], np.array(["t0", "t1"]))
+
+
+def test_logit_cluster_handles_extreme_linear_predictors_without_overflow(recwarn):
+    x = pd.DataFrame({"const": np.ones(40), "x": np.r_[np.full(20, -1000.0), np.full(20, 1000.0)]})
+    y = np.r_[np.zeros(20), np.ones(20)]
+    groups = np.tile(np.arange(10), 4)
+    fit = stats.logit_cluster(x, y, groups, ridge=1e-4)
+    assert np.isfinite(fit.beta).all() and np.isfinite(fit.se).all()
+    assert not [w for w in recwarn if issubclass(w.category, RuntimeWarning)]
