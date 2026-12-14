@@ -126,12 +126,13 @@ def holdout() -> None:
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "coverage":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    if cmd == "coverage":
         coverage(
             int(sys.argv[2]) if len(sys.argv) > 2 else 400,
             int(sys.argv[3]) if len(sys.argv) > 3 else 2,
         )
-    elif sys.argv[1] == "holdout":
+    elif cmd == "holdout":
         holdout()
     else:
         raise SystemExit(__doc__)

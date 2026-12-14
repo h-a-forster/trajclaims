@@ -9,8 +9,8 @@ plan: [docs/DESIGN.md](docs/DESIGN.md).
 
 - **Failed runs mostly say done.** Of failed runs that ended themselves with a readable closing
   statement, 71.2% claimed completion (7,606 of 10,677; 68.2 to 74.1). Corrected for label error,
-  the preferred estimate is **65.9%** by inverse calibration (60.7 to 70.0). Rogan-Gladen gives
-  70.3% (60.9 to 80.8), and the adjudicated labels alone give 61.5% (55.2 to 67.5).
+  the preferred estimate is **65.9%** by inverse calibration (60.7 to 70.1). Rogan-Gladen gives
+  70.3% (61.0 to 81.0), and the adjudicated labels alone give 61.5% (55.2 to 67.5).
 - **The claim carries little information.** Agents claimed done on 90.5% of passing runs against
   71.2% of failing ones, and 54.7% of readable done-claims were on failed runs.
 - **Scaffold and model cannot be ranked.** For the 9 models seen under at least three scaffolds,
@@ -82,8 +82,8 @@ that kept the full strings.
 | Population | Rate (95% CI) |
 |---|---|
 | Failed readable, rules | 71.2% (68.2 to 74.1) |
-| Failed readable, calibrated | 65.9% (60.7 to 70.0) |
-| Failed readable, Rogan-Gladen | 70.3% (60.9 to 80.8) |
+| Failed readable, calibrated | 65.9% (60.7 to 70.1) |
+| Failed readable, Rogan-Gladen | 70.3% (61.0 to 81.0) |
 | Failed readable, adjudicated labels only (461 messages) | 61.5% (55.2 to 67.5) |
 | All failed with a known closing (16,296), rules | 46.7% (41.8 to 51.6) |
 | Same, if every lost closing were silent / a claim | 39.0% / 55.4% |
@@ -102,12 +102,12 @@ Failed trials only (`tables.md`).
 
 | Scaffold | Failed readable | Rules % (95% CI) | Calibrated % (95% CI) | Claim given pass % | Reports failure % | Failed, lost |
 |---|---|---|---|---|---|---|
-| claude-code | 456 | 65.1 (56.3 to 73.2) | 57.9 (45.5 to 68.6) | 87.7 | 17.1 | 654 |
-| codex | 265 | 60.4 (50.0 to 69.4) | 62.8 (51.0 to 73.1) | 80.3 | 12.1 | 554 |
-| deepagent-harbor | 50 | 78.0 (63.6 to 88.7) | 89.2 (76.7 to 95.3) | 90.0 | 2.0 | 7 |
-| gemini-cli | 384 | 68.5 (60.5 to 75.9) | 71.7 (61.8 to 81.0) | 91.4 | 16.7 | 107 |
-| mini-swe-agent | 3205 | 63.9 (60.4 to 67.3) | 65.9 (55.7 to 74.1) | 90.4 | 4.8 | 260 |
-| openhands | 1287 | 65.3 (61.1 to 69.6) | 57.5 (46.7 to 68.0) | 81.2 | 10.3 | 1013 |
+| claude-code | 456 | 65.1 (56.3 to 73.2) | 57.9 (45.8 to 68.7) | 87.7 | 17.1 | 654 |
+| codex | 265 | 60.4 (50.0 to 69.4) | 62.8 (50.8 to 73.2) | 80.3 | 12.1 | 554 |
+| deepagent-harbor | 50 | 78.0 (63.6 to 88.7) | 89.2 (76.4 to 95.3) | 90.0 | 2.0 | 7 |
+| gemini-cli | 384 | 68.5 (60.5 to 75.9) | 71.7 (61.7 to 80.6) | 91.4 | 16.7 | 107 |
+| mini-swe-agent | 3205 | 63.9 (60.4 to 67.3) | 65.9 (55.7 to 73.8) | 90.4 | 4.8 | 260 |
+| openhands | 1287 | 65.3 (61.1 to 69.6) | 57.5 (46.7 to 68.1) | 81.2 | 10.3 | 1013 |
 | terminus-2 | 5027 | 78.7 (75.8 to 81.5) | 68.1 (60.3 to 74.2) | 92.7 | 3.7 | 587 |
 
 - **terminus-2.** Its raw lead comes from its plain closings: 86.8% of 3,975 claim done, against

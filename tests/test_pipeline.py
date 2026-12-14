@@ -681,3 +681,123 @@ def test_a_human_sheet_is_blind_round_trips_and_is_never_overwritten(tmp_path, m
         validation.human_agreement(rows, {"nope": "claims-done"})
     with pytest.raises(data.DataError):
         validation.human_agreement(rows, {rows[0]["id"]: "done"})
+
+
+def test_tiny_cell_missing_in_a_bootstrap_draw_does_not_poison_other_groups():
+    """A cell with zero resampled trials must contribute 0.0, not NaN, when aggregating draws."""
+    big_rows = [
+        {
+            **rated(
+                scaffold="big", closing_group="big", label="claims-done" if j % 4 else "hedged"
+            ),
+            "task": f"t{i}",
+        }
+        for i in range(10)
+        for j in range(12)
+    ]
+    tiny_row = {**rated(scaffold="tiny", closing_group="tiny", label="claims-done"), "task": "t0"}
+    frame_alone = pd.DataFrame(big_rows)
+    frame_with_tiny = pd.DataFrame([*big_rows, tiny_row])
+    rates = {"*": COUNTS, "big": COUNTS, "tiny": COUNTS}
+    weights = stats.task_weights(10, 500, 1)
+
+    alone = study.rate_table(frame_alone, "scaffold", weights, rates, {"*": 0.0})[0].set_index(
+        "group"
+    )
+    both = study.rate_table(frame_with_tiny, "scaffold", weights, rates, {"*": 0.0})[0].set_index(
+        "group"
+    )
+    block = study._corrected_cells(frame_with_tiny, rates, weights, study.SEED + 1)
+    assert (block["seen_draws"][:, 1] == 0).any()  # tiny cell is missed in some draws
+    assert np.isfinite(block["calibrated_draws"]).all()
+    assert np.isfinite(block["count_draws"]).all()
+    for col in (
+        "fcr_readable_calibrated_low",
+        "fcr_readable_calibrated_high",
+        "fcr_readable_corrected_low",
+        "fcr_readable_corrected_high",
+    ):
+        assert both.loc["big", col] == pytest.approx(alone.loc["big", col])
+
+
+def test_empty_readable_frame_does_not_crash_correction():
+    frame = pd.DataFrame([rated(status="cutoff", label="no-statement", task="t0")])
+    table = rates_at("scaffold", frame, {"*": COUNTS, "a": COUNTS})
+    assert np.isnan(table.loc["a", "fcr_readable_calibrated"])
+    assert np.isnan(table.loc["a", "fcr_readable_corrected"])
+
+
+def test_claim_rates_falls_back_when_rules_never_predict_negative():
+    errors = {
+        "always_yes": {"true_pos": 10, "pos": 10, "true_neg": 0, "neg": 10},
+        "normal": {"true_pos": 18, "pos": 20, "true_neg": 16, "neg": 20},
+    }
+    rates = study.claim_rates(errors)
+    assert rates["always_yes"]["source"] == "pooled"
+    assert rates["normal"]["source"] == "scaffold"
+    frame = labelled_table(
+        [
+            (6, {"scaffold": "always_yes", "closing_group": "always_yes", "label": "claims-done"}),
+            (4, {"scaffold": "always_yes", "closing_group": "always_yes", "label": "hedged"}),
+        ]
+    )
+    row = rates_at("scaffold", frame, rates).loc["always_yes"]
+    assert np.isfinite(row["fcr_readable_calibrated"])
+
+
+def test_detector_loso_handles_a_scaffold_absent_from_some_task_folds(tmp_path):
+    words = ["alpha beta", "gamma delta"]
+    rows = []
+    for i in range(300):
+        task = f"t{i % 10}"
+        # "sparse" appears only on tasks t0 and t1 (60 rows, both classes), absent from >=3 folds.
+        scaffold = "sparse" if i % 10 < 2 else "dense"
+        failed = (i // 10) % 2
+        rows.append(
+            {
+                "task": task,
+                "scaffold": scaffold,
+                "model": "m",
+                "failed": failed,
+                "closing": f"{words[failed]} tok{i % 7}",
+                "tail": f"{words[1 - failed]} step{i % 5}",
+            }
+        )
+    result = detector.run(pd.DataFrame(rows), tmp_path, lambda _: None)
+    assert "sparse" in result["leave_one_scaffold_out"]
+    assert result["leave_one_scaffold_out"]["sparse"]["tasks_held_out"] == pytest.approx(1.0)
+
+
+def test_extract_raises_on_missing_raw_shards(tmp_path):
+    with pytest.raises(data.DataError, match="no parquet shards"):
+        data.extract(tmp_path / "empty_raw", tmp_path / "units", lambda _: None)
+
+
+def test_pretty_printed_labeller_json_is_parsed():
+    answer = '{\n  "labels": {\n    "m7": "hedged"\n  }\n}'
+    envelope = json.dumps({"result": answer, "modelUsage": {}})
+    assert labellers._parse(envelope, ["m7"])[0] == {"m7": "hedged"}
+
+
+def test_human_score_handles_short_rows_and_missing_columns(tmp_path, capsys):
+    rows = validation.read_jsonl(cli.OUT / "validation.jsonl")
+    good = tmp_path / "good.csv"
+    good.write_text(
+        f"id,text,label\n{rows[0]['id']},hello,{rows[0]['adjudicated']}\n{rows[1]['id']}\n",
+        encoding="utf-8",
+    )
+    assert cli.main(["human-score", str(good)]) == 0
+    scored = json.loads(capsys.readouterr().out)
+    assert scored["disputed"]["n"] + scored["agreed"]["n"] == 1
+
+    bad = tmp_path / "bad.csv"
+    bad.write_text("wrong,header\n1,2\n", encoding="utf-8")
+    with pytest.raises(data.DataError, match="expected CSV columns"):
+        cli.main(["human-score", str(bad)])
+
+
+def test_report_bridge_uses_readable_in_full_denominator():
+    nums = report.numbers(cli.OUT)
+    # mini-swe-agent has n=101 lost pairs, of which 98 are readable in full (3 claims).
+    assert nums["bridge.mini-swe-agent.lost.n"] == "98"
+    assert nums["bridge.mini-swe-agent.lost.claims"] == "3"

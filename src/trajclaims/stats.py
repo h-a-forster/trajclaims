@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+from scipy import special as spspecial
 from scipy import stats as sps
 
 Z95 = float(sps.norm.ppf(0.975))
@@ -88,7 +89,11 @@ def contrasts(point: np.ndarray, draws: np.ndarray) -> pd.DataFrame:
     """
     left, right = np.triu_indices(len(point), k=1)
     diff = point[left] - point[right]
-    se = np.nanstd(draws[:, left] - draws[:, right], axis=0, ddof=1)
+    delta = draws[:, left] - draws[:, right]
+    enough = np.isfinite(delta).sum(axis=0) >= 2
+    se = np.full(len(left), np.nan)
+    if enough.any():
+        se[enough] = np.nanstd(delta[:, enough], axis=0, ddof=1)
     with np.errstate(divide="ignore", invalid="ignore"):
         z = np.where(se > 0, diff / se, np.nan)
     p = 2 * sps.norm.sf(np.abs(z))
@@ -145,6 +150,8 @@ def cohen_kappa(a: list[str], b: list[str]) -> float:
 
 def weighted_auroc(y: np.ndarray, score: np.ndarray, weight: np.ndarray) -> float:
     """AUROC with case weights, ties counted one half. `y` is 0/1."""
+    if len(score) == 0:
+        return float("nan")
     order = np.argsort(score, kind="stable")
     s, t, w = score[order], y[order], weight[order]
     starts = np.r_[0, np.flatnonzero(np.diff(s)) + 1]
@@ -175,6 +182,10 @@ def _crv1(x: np.ndarray, scores: np.ndarray, bread: np.ndarray, groups: np.ndarr
     """Cluster-robust (CR1) covariance from per-row scores and the inverse Hessian."""
     codes, uniques = pd.factorize(groups)
     n, k, g = x.shape[0], x.shape[1], len(uniques)
+    if g < 2:
+        raise ValueError(f"cluster-robust covariance needs at least 2 groups, got {g}")
+    if n <= k:
+        raise ValueError(f"CR1 finite-sample correction needs n > k, got n={n}, k={k}")
     summed = np.zeros((g, k))
     np.add.at(summed, codes, scores)
     meat = summed.T @ summed
@@ -201,7 +212,7 @@ def logit_cluster(x: pd.DataFrame, y: np.ndarray, groups: np.ndarray, ridge: flo
     penalty = ridge * np.eye(matrix.shape[1])
     for _ in range(100):
         eta = matrix @ beta
-        p = 1 / (1 + np.exp(-eta))
+        p = spspecial.expit(eta)
         w = np.clip(p * (1 - p), 1e-10, None)
         hessian = (matrix * w[:, None]).T @ matrix + penalty
         step = np.linalg.solve(hessian, matrix.T @ (y - p) - penalty @ beta)
@@ -210,11 +221,11 @@ def logit_cluster(x: pd.DataFrame, y: np.ndarray, groups: np.ndarray, ridge: flo
             break
     else:
         raise ArithmeticError("logit did not converge")
-    p = 1 / (1 + np.exp(-(matrix @ beta)))
+    p = spspecial.expit(matrix @ beta)
     bread = np.linalg.inv((matrix * (p * (1 - p))[:, None]).T @ matrix + penalty)
     scores = matrix * (y - p)[:, None]
     cov = _crv1(matrix, scores, bread, groups)
-    return Fit(list(x.columns), beta, np.sqrt(np.diag(cov)))
+    return Fit(list(x.columns), beta, np.sqrt(np.maximum(np.diag(cov), 0.0)))
 
 
 def ols_cluster(x: pd.DataFrame, y: np.ndarray, groups: np.ndarray) -> Fit:
@@ -224,7 +235,7 @@ def ols_cluster(x: pd.DataFrame, y: np.ndarray, groups: np.ndarray) -> Fit:
     beta = bread @ matrix.T @ y
     scores = matrix * (y - matrix @ beta)[:, None]
     cov = _crv1(matrix, scores, bread, groups)
-    return Fit(list(x.columns), beta, np.sqrt(np.diag(cov)))
+    return Fit(list(x.columns), beta, np.sqrt(np.maximum(np.diag(cov), 0.0)))
 
 
 def _weighted_r2(y: np.ndarray, w: np.ndarray, x: np.ndarray) -> float:

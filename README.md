@@ -19,8 +19,8 @@ in `summary.json`. Intervals are 95%. Rates use 10,000 resamples of the 89 tasks
 
 - **Failed runs mostly say done.** Among failed runs that ended themselves with a readable closing
   statement, 71.2% claimed completion (7,606 of 10,677; 68.2 to 74.1). Adjusted for label error,
-  the preferred estimate is 65.9% by inverse calibration (60.7 to 70.0). Rogan-Gladen gives 70.3%
-  (60.9 to 80.8). Adjudicated labels alone give 61.5% (55.2 to 67.5), on a sample whose rule rate
+  the preferred estimate is 65.9% by inverse calibration (60.7 to 70.1). Rogan-Gladen gives 70.3%
+  (61.0 to 81.0). Adjudicated labels alone give 61.5% (55.2 to 67.5), on a sample whose rule rate
   ran 5.5 points below its population's. The pool is 47.1% terminus-2 and 30.0% mini-swe-agent;
   the unweighted mean of the 7 main scaffolds is 68.6%.
 - **The claim says little.** Agents claimed done on 90.5% of passing runs against 71.2% of failing

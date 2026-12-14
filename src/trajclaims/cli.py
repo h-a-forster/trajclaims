@@ -115,7 +115,14 @@ def cmd_human_sheet(_: argparse.Namespace) -> int:
 def cmd_human_score(args: argparse.Namespace) -> int:
     """Compare a filled sheet with the adjudicated model labels; blank labels are skipped."""
     with Path(args.sheet).open(encoding="utf-8-sig", newline="") as handle:
-        human = {r["id"]: r["label"].strip() for r in csv.DictReader(handle) if r["label"].strip()}
+        reader = csv.DictReader(handle)
+        if not reader.fieldnames or not {"id", "label"} <= set(reader.fieldnames):
+            raise data.DataError(f"{args.sheet}: expected CSV columns 'id' and 'label'")
+        human = {
+            (r.get("id") or "").strip(): (r.get("label") or "").strip()
+            for r in reader
+            if (r.get("label") or "").strip()
+        }
     result = validation.human_agreement(validation.read_jsonl(OUT / "validation.jsonl"), human)
     print(json.dumps(study.clean(result), indent=1))
     print(

@@ -291,8 +291,9 @@ def numbers(out: Path) -> dict[str, str]:
     for row in twins["rows"]:
         if row["reward"] == 0 and row["partial_status"] in ("lost", "readable"):
             key = f"bridge.{row['scaffold']}.{row['partial_status']}"
-            n[f"{key}.claims"], n[f"{key}.n"] = _count(row["claims_done"]), _count(row["n"])
-            n[f"{key}.pct"] = f"{100 * row['claims_done'] / row['n']:.0f}"
+            denom = row["readable_in_full"]
+            n[f"{key}.claims"], n[f"{key}.n"] = _count(row["claims_done"]), _count(denom)
+            n[f"{key}.pct"] = f"{100 * row['claims_done'] / denom:.0f}" if denom else "n/a"
     return dict(sorted(n.items()))
 
 
