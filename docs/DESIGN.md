@@ -155,7 +155,7 @@ the correction is applied to all of them, and the rules, written on that fifth, 
 more often there (73.2% of 2,182 closings against 70.7% of 8,495 held-out ones, and higher in all
 7 main scaffolds). Restricted to held-out closings (`scripts/correction_checks.py holdout`, 2,000
 task resamples, seed 20261106) the rule rate is 70.7% (67.7 to 73.8), the calibrated rate 65.5%
-(60.4 to 69.5) and Rogan-Gladen 69.5% (59.4 to 79.0), against 71.2%, 65.9% and 70.3% on all
+(60.3 to 69.9) and Rogan-Gladen 69.5% (60.2 to 80.0), against 71.2%, 65.9% and 70.3% on all
 readable closings: under a point. Changing the estimand belongs in a new results version, so
 `results/v1` keeps it. Cells inherit their group's
 rates; any larger group pools corrected counts, and only the reported figure is clipped to

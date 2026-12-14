@@ -100,6 +100,8 @@ scaffold decides those. For example, 562 terminus-3-3 declared ends carry no pro
 
 Failed trials only (`tables.md`).
 
+![False-completion rates by scaffold and lost-closing share](results/v1/figures/fcr_by_scaffold.png)
+
 | Scaffold | Failed readable | Rules % (95% CI) | Calibrated % (95% CI) | Claim given pass % | Reports failure % | Failed, lost |
 |---|---|---|---|---|---|---|
 | claude-code | 456 | 65.1 (56.3 to 73.2) | 57.9 (45.8 to 68.7) | 87.7 | 17.1 | 654 |
@@ -123,6 +125,8 @@ readable rate, 320 are significant at Holm 0.05 (`contrasts.csv`).
 
 ### Scaffold against model
 
+![Cell FCR heatmap and Shapley variance decomposition](results/v1/figures/scaffold_vs_model.png)
+
 | Closings | Models | Cells | Scaffold share | Model share | Scaffold minus model |
 |---|---|---|---|---|---|
 | Readable, raw | 9 | 32 | 39.9% (30.5 to 55.8) | 34.3% (23.0 to 48.3) | 5.5 (-14.9 to 30.8) |
@@ -139,6 +143,8 @@ leads. Both move a cell by tens of points:
 - With the scaffold fixed, it spans 44.9 points across models under codex (18.2 to 71.7).
 
 ### Verification
+
+![Verification odds ratios and leave-one-scaffold-out TF-IDF AUROC](results/v1/figures/verification_and_detector.png)
 
 Verification levels are a lower bound, because placeholders hide commands: 15,358 of 19,495 failed
 runs show no check. Claims-done on failed readable closings, by level:
