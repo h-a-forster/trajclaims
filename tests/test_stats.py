@@ -173,3 +173,49 @@ def test_logit_cluster_handles_extreme_linear_predictors_without_overflow(recwar
     fit = stats.logit_cluster(x, y, groups, ridge=1e-4)
     assert np.isfinite(fit.beta).all() and np.isfinite(fit.se).all()
     assert not [w for w in recwarn if issubclass(w.category, RuntimeWarning)]
+
+
+def test_wilson_valid_counts_and_empty_total():
+    low_empty, high_empty = stats.wilson(0, 0)
+    assert np.isnan(low_empty) and np.isnan(high_empty)
+
+    low, high = stats.wilson(3, 10)
+    assert stats.wilson(3.0, 10.0, z=stats.Z95) == pytest.approx((low, high))
+    assert 0.0 < low < 0.3 < high < 1.0
+
+    zero_low, zero_high = stats.wilson(0, 10)
+    assert zero_low == pytest.approx(0.0) and 0.0 < zero_high < 1.0
+    one_low, one_high = stats.wilson(10, 10)
+    assert 0.0 < one_low < 1.0 and one_high == pytest.approx(1.0)
+
+    # Non-integer effective sample sizes (used for Kish direct rates).
+    eff_low, eff_high = stats.wilson(2.8, 3.2)
+    assert 0.0 <= eff_low < 2.8 / 3.2 < eff_high <= 1.0
+
+    narrow_low, narrow_high = stats.wilson(3, 10, z=1.0)
+    assert low < narrow_low < narrow_high < high
+
+
+@pytest.mark.parametrize(
+    ("args", "match"),
+    [
+        ((-1, 10), "hits"),
+        ((11, 10), "hits"),
+        ((1, 0), "hits"),
+        ((0, -1), "total"),
+        ((-1, -1), "total"),
+        ((True, 10), "non-bool"),
+        ((1, False), "non-bool"),
+        ((np.bool_(True), 10), "non-bool"),
+        ((float("nan"), 10), "finite"),
+        ((1, float("inf")), "finite"),
+        ((1, 10, 0.0), "positive"),
+        ((1, 10, -1.96), "positive"),
+        ((1, 10, float("nan")), "finite"),
+        ((1, 10, float("inf")), "finite"),
+        ((1, 10, True), "non-bool"),
+    ],
+)
+def test_wilson_rejects_invalid_inputs(args, match):
+    with pytest.raises(ValueError, match=match):
+        stats.wilson(*args)
