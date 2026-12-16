@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+import numbers
 import warnings
 from dataclasses import dataclass
 
@@ -130,12 +132,32 @@ def beta_draws(hits: int, total: int, reps: int, rng: np.random.Generator) -> np
     return rng.beta(hits + 0.5, total - hits + 0.5, size=reps)
 
 
-def wilson(hits: float, total: float) -> tuple[float, float]:
-    if total <= 0:
+def _real_scalar(value: object, name: str) -> float:
+    """Coerce a finite non-boolean real scalar to float, or raise ValueError."""
+    if isinstance(value, bool | np.bool_) or not isinstance(value, numbers.Real):
+        raise ValueError(f"{name} must be a non-bool real number, got {value!r}")
+    out = float(value)
+    if not math.isfinite(out):
+        raise ValueError(f"{name} must be finite, got {value!r}")
+    return out
+
+
+def wilson(hits: float, total: float, z: float = Z95) -> tuple[float, float]:
+    """Wilson score interval for `hits` successes out of `total` at normal quantile `z`."""
+    hits_f = _real_scalar(hits, "hits")
+    total_f = _real_scalar(total, "total")
+    z_f = _real_scalar(z, "z")
+    if z_f <= 0:
+        raise ValueError(f"z must be positive, got {z!r}")
+    if total_f < 0:
+        raise ValueError(f"total must be non-negative, got {total!r}")
+    if hits_f < 0 or hits_f > total_f:
+        raise ValueError(f"hits must satisfy 0 <= hits <= total, got {hits!r} of {total!r}")
+    if total_f == 0:
         return (float("nan"), float("nan"))
-    p, z2 = hits / total, Z95**2
-    centre = (p + z2 / (2 * total)) / (1 + z2 / total)
-    half = Z95 * np.sqrt(p * (1 - p) / total + z2 / (4 * total**2)) / (1 + z2 / total)
+    p, z2 = hits_f / total_f, z_f**2
+    centre = (p + z2 / (2 * total_f)) / (1 + z2 / total_f)
+    half = z_f * np.sqrt(p * (1 - p) / total_f + z2 / (4 * total_f**2)) / (1 + z2 / total_f)
     return float(centre - half), float(centre + half)
 
 
